@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <title>Fichaje - HornoPasteleriaElPilar</title>
+  <style>
+    body{
+      font-family: Arial, sans-serif;
+      background:#f5f5f5;
+      margin:0;
+      padding:20px;
+      text-align:center;
+      -webkit-text-size-adjust:100%;
+    }
+    h1{font-size:22px;margin:0 0 10px;}
+    .box{
+      background:white;
+      padding:20px;
+      border-radius:12px;
+      box-shadow:0 2px 8px rgba(0,0,0,.1);
+      max-width:420px;
+      margin:auto;
+    }
+    .banner{
+      display:none;
+      margin:0 auto 12px;
+      max-width:420px;
+      background:#fff3cd;
+      border:1px solid #ffeeba;
+      color:#856404;
+      padding:10px 12px;
+      border-radius:12px;
+      font-size:14px;
+      text-align:left;
+      box-shadow:0 2px 8px rgba(0,0,0,.06);
+    }
+    select, button{
+      width:100%;
+      padding:15px;
+      font-size:18px;
+      margin-top:12px;
+      border-radius:10px;
+      border:1px solid #ccc;
+      -webkit-appearance:none;
+      appearance:none;
+    }
+    button{
+      border:none;
+      cursor:pointer;
+      font-weight:bold;
+      -webkit-tap-highlight-color:transparent;
+    }
+    .entrada{background:#28a745;color:white;}
+    .salida{background:#dc3545;color:white;}
+    .exportar{background:#007bff;color:white;}
+    .borrar{background:#6c757d;color:white;}
+    .ok{margin-top:10px;color:#333;font-size:14px;}
+    .historial{
+      margin-top:20px;
+      text-align:left;
+      font-size:14px;
+      max-height:260px;
+      overflow-y:auto;
+      border-top:1px solid #eee;
+      padding-top:10px;
+      -webkit-overflow-scrolling:touch;
+    }
+    .registro{
+      background:#fafafa;
+      padding:10px;
+      border-radius:8px;
+      margin-bottom:8px;
+      border:1px solid #eee;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="banner" id="banner"></div>
+
+  <div class="box">
+    <h1>📌 Fichaje<br>HornoPasteleriaElPilar</h1>
+
+    <select id="trabajador">
+      <option value="">👤 Selecciona trabajador</option>
+      <option value="Jiulia">Jiulia</option>
+      <option value="Remus">Remus</option>
+      <option value="Lourdes">Lourdes</option>
+      <option value="Andreea">Andreea</option>
+      <option value="Sandra">Sandra</option>
+    </select>
+
+    <button class="entrada" id="btnEntrada" type="button">✅ ENTRADA</button>
+    <button class="salida" id="btnSalida" type="button">⛔ SALIDA</button>
+
+    <button class="exportar" id="btnExportar" type="button">📤 Exportar CSV</button>
+    <button class="borrar" id="btnBorrar" type="button">🗑️ Borrar registros</button>
+
+    <div class="ok" id="mensaje"></div>
+    <div class="historial" id="historial"></div>
+  </div>
+
+<script>
+(function(){
+  const STORAGE_KEY = "fichajes_hornopasteleriaelpilar";
+  let memoryFallback = []; // si iOS bloquea storage, al menos funciona en sesión
+  const $ = (id) => document.getElementById(id);
+
+  function showBanner(text){
+    const b = $("banner");
+    b.textContent = text;
+    b.style.display = "block";
+  }
+
+  function storageAvailable(){
+    try{
+      const k = "__test__" + Date.now();
+      localStorage.setItem(k, "1");
+      localStorage.removeItem(k);
+      return true;
+    }catch(e){
+      return false;
+    }
+  }
+
+  const hasStorage = storageAvailable();
+  if(!hasStorage){
+    showBanner(
+      "⚠️ En este iPhone/iPad el almacenamiento está bloqueado (localStorage). " +
+      "El fichaje funcionará solo mientras la página esté abierta. " +
+      "Solución: abrir en Safari (no navegador interno), evitar modo privado y usar https."
+    );
+  }
+
+  function cargarRegistros(){
+    if(!hasStorage) return memoryFallback.slice();
+    try{
+      return JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
+    }catch(e){
+      return [];
+    }
+  }
+
+  function guardarRegistros(registros){
+    if(!hasStorage){ memoryFallback = registros.slice(); return; }
+    try{
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(registros));
+    }catch(e){
+      showBanner("⚠️ No se pudo guardar en el iPhone/iPad. Abre en Safari y sin modo privado.");
+    }
+  }
+
+  function escapeHtml(str){
+    return String(str).replace(/[&<>"']/g, m => ({
+      "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"
+    }[m]));
+  }
+
+  function mostrarHistorial(){
+    const historial = $("historial");
+    const registros = cargarRegistros();
+
+    if(registros.length === 0){
+      historial.innerHTML = "<p>📭 No hay registros todavía.</p>";
+      return;
+    }
+
+    historial.innerHTML = registros.map(r => `
+      <div class="registro">
+        <b>${escapeHtml(r.trabajador)}</b><br>
+        ${escapeHtml(r.tipo)} - ${escapeHtml(r.fecha)} ${escapeHtml(r.hora)}
+      </div>
+    `).join("");
+  }
+
+  function fichar(tipo){
+    const trabajador = $("trabajador").value;
+    const mensaje = $("mensaje");
+
+    if(!trabajador){
+      mensaje.textContent = "⚠️ Selecciona un trabajador primero.";
+      return;
+    }
+
+    const ahora = new Date();
+    const fecha = ahora.toLocaleDateString("es-ES", { year:"numeric", month:"2-digit", day:"2-digit" });
+    const hora  = ahora.toLocaleTimeString("es-ES", { hour:"2-digit", minute:"2-digit", second:"2-digit" });
+
+    const registro = { trabajador, tipo, fecha, hora, timestamp: ahora.getTime() };
+
+    const registros = cargarRegistros();
+    registros.unshift(registro);
+    guardarRegistros(registros);
+
+    mensaje.innerHTML = `✅ ${escapeHtml(trabajador)} ha fichado: <b>${escapeHtml(tipo)}</b> (${escapeHtml(fecha)} - ${escapeHtml(hora)})`;
+    mostrarHistorial();
+  }
+
+  function csvEscape(value){
+    const s = String(value ?? "");
+    const needs = /[",\n]/.test(s);
+    const escaped = s.replace(/"/g, '""');
+    return needs ? `"${escaped}"` : escaped;
+  }
+
+  function buildCSV(registros){
+    let csv = "Trabajador,Tipo,Fecha,Hora\n";
+    registros.slice().reverse().forEach(r=>{
+      csv += `${csvEscape(r.trabajador)},${csvEscape(r.tipo)},${csvEscape(r.fecha)},${csvEscape(r.hora)}\n`;
+    });
+    return csv;
+  }
+
+  async function exportarCSV(){
+    const registros = cargarRegistros();
+    if(registros.length === 0){
+      alert("No hay registros para exportar.");
+      return;
+    }
+
+    const csv = buildCSV(registros);
+    const filename = "fichajes_hornopasteleriaelpilar.csv";
+
+    // iOS moderno: compartir -> Guardar en Archivos
+    try{
+      const blob = new Blob([csv], {type:"text/csv;charset=utf-8"});
+      const file = new File([blob], filename, {type: blob.type});
+      if(navigator.canShare && navigator.canShare({files:[file]})){
+        await navigator.share({title:"Fichajes", text:"CSV de fichajes", files:[file]});
+        return;
+      }
+    }catch(e){}
+
+    // Fallback iOS Safari: abre el CSV (luego puedes copiar/guardar)
+    const dataUrl = "data:text/csv;charset=utf-8," + encodeURIComponent(csv);
+    const a = document.createElement("a");
+    a.href = dataUrl;
+    a.download = filename;    // iOS puede ignorarlo
+    a.target = "_blank";
+    a.rel = "noopener";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+
+  function borrarTodo(){
+    if(confirm("¿Seguro que quieres borrar todos los registros?")){
+      if(hasStorage){
+        try{ localStorage.removeItem(STORAGE_KEY); }catch(e){}
+      }
+      memoryFallback = [];
+      $("mensaje").textContent = "🗑️ Registros borrados.";
+      mostrarHistorial();
+    }
+  }
+
+  // Eventos (mejor que onclick en iOS/in-app browsers)
+  document.addEventListener("DOMContentLoaded", function(){
+    $("btnEntrada").addEventListener("click", ()=>fichar("ENTRADA"), {passive:true});
+    $("btnSalida").addEventListener("click", ()=>fichar("SALIDA"), {passive:true});
+    $("btnExportar").addEventListener("click", exportarCSV, {passive:true});
+    $("btnBorrar").addEventListener("click", borrarTodo, {passive:true});
+    mostrarHistorial();
+  });
+
+})();
+</script>
+
+</body>
+</html>
